@@ -12,7 +12,7 @@ export default function PhotoPreview({ image, onClose, onSave }: {
 }) {
   return <div className="photo-overlay" onMouseDown={onClose}>
     <section className="photo-dialog" role="dialog" aria-modal="true" aria-labelledby="photo-title" onMouseDown={(event) => event.stopPropagation()}>
-      <div className="photo-stage"><img src={`/api/media/${image.id}`} alt={image.description || image.filename} /></div>
+      <div className="photo-stage"><img src={`/api/media/${image.id}?size=thumbnail`} alt={image.description || image.filename} /></div>
       <aside className="photo-details">
         <div className="photo-details-head">
           <div><span className="detail-kicker">IMAGE DETAILS</span><h2 id="photo-title">{image.filename}</h2></div>
