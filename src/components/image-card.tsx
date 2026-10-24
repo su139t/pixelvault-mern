@@ -1,20 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDownToLine, ArrowUpRight, FileImage, PencilLine, Trash2 } from "lucide-react";
-import ImageDetailsEditor from "@/components/image-details-editor";
+import { ArrowDownToLine, ArrowUpRight, Check, FileImage } from "lucide-react";
 import { formatFileSize } from "@/types/image";
 import type { ImageRecord } from "@/types/image";
 
 type ImageCardProps = {
   image: ImageRecord;
   onPreview: (image: ImageRecord) => void;
-  onSave: (image: ImageRecord, tags: string, description: string) => Promise<void>;
-  onDelete: (image: ImageRecord) => void;
+  selectionMode: boolean;
+  isSelected: boolean;
+  onToggleSelect: (image: ImageRecord) => void;
 };
 
-export default function ImageCard({ image, onPreview, onSave, onDelete }: ImageCardProps) {
-  const [expanded, setExpanded] = useState(false);
+export default function ImageCard({ image, onPreview, selectionMode, isSelected, onToggleSelect }: ImageCardProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [didRetryImage, setDidRetryImage] = useState(false);
@@ -26,13 +25,20 @@ export default function ImageCard({ image, onPreview, onSave, onDelete }: ImageC
     setRetryCount((count) => count + 1);
   };
 
-  return <article className="image-card">
+  return <article className={`image-card ${isSelected ? "is-selected" : ""}`}>
     <div className="image-card-media">
+      {selectionMode && <button
+        className={`image-card-select ${isSelected ? "selected" : ""}`}
+        type="button"
+        onClick={() => onToggleSelect(image)}
+        aria-label={isSelected ? `Deselect ${image.filename}` : `Select ${image.filename}`}
+        aria-pressed={isSelected}
+      >{isSelected && <Check size={15} strokeWidth={3} />}</button>}
       {imageFailed ? <div className="image-card-fallback" role="img" aria-label={`${image.filename} unavailable`}>
         <FileImage size={25} strokeWidth={1.6} />
         <span>Image unavailable</span>
         <button type="button" onClick={retryImage}>Retry</button>
-      </div> : <button className="image-preview" type="button" onClick={() => onPreview(image)} aria-label={`Preview ${image.filename}`}>
+      </div> : <button className={`image-preview ${selectionMode ? "selection-mode" : ""}`} type="button" onClick={() => selectionMode ? onToggleSelect(image) : onPreview(image)} aria-label={selectionMode ? `${isSelected ? "Deselect" : "Select"} ${image.filename}` : `Preview ${image.filename}`}>
         <img src={imageUrl} alt={image.description || image.filename} loading="lazy" onError={() => {
           if (!didRetryImage) {
             setDidRetryImage(true);
@@ -55,11 +61,6 @@ export default function ImageCard({ image, onPreview, onSave, onDelete }: ImageC
       <div className="filename-row"><strong title={image.filename}>{image.filename}</strong></div>
       <div className="file-meta">{image.width} × {image.height} · {formatFileSize(image.size)} · {new Date(image.createdAt).toLocaleDateString()}</div>
       {image.tags.length > 0 && <div className="tag-list">{image.tags.map((tag) => <span className="tag" key={tag}>{tag}</span>)}</div>}
-      <button className="details-toggle" onClick={() => setExpanded((open) => !open)}><PencilLine size={12} />{expanded ? "Hide details" : "Edit details"}</button>
-      {expanded && <>
-        <ImageDetailsEditor image={image} onSave={onSave} />
-        <div className="card-actions"><span /><button className="button danger compact" onClick={() => onDelete(image)}><Trash2 size={13} />Delete</button></div>
-      </>}
     </div>
   </article>;
 }

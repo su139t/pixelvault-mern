@@ -587,3 +587,16 @@ body { overflow-x: hidden; background: var(--canvas); color: var(--ink); font-fa
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+.library-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .55rem; }
+.selection-toggle, .bulk-delete-button { min-height: 43px; padding: 0 14px; }
+.bulk-delete-button:disabled { cursor: not-allowed; opacity: .5; }
+.image-card.is-selected { box-shadow: 0 0 0 3px #1f8178, 0 12px 24px rgba(29, 37, 34, .14); }
+.image-card-select { position: absolute; z-index: 3; top: .65rem; left: .65rem; display: inline-flex; width: 27px; height: 27px; align-items: center; justify-content: center; border: 2px solid rgba(255,255,255,.95); border-radius: 8px; background: rgba(29,37,34,.58); color: white; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.16); }
+.image-card-select:hover { background: rgba(29,37,34,.82); }
+.image-card-select.selected { border-color: #1f8178; background: #1f8178; }
+.image-card-media .image-preview.selection-mode { cursor: cell; }
+@media (max-width: 680px) {
+  .library-actions { width: 100%; justify-content: flex-start; }
+  .selection-toggle, .bulk-delete-button { min-height: 40px; }
+}

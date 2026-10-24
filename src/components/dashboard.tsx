@@ -20,6 +20,9 @@ export default function Dashboard() {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedImageIds, setSelectedImageIds] = useState<Set<string>>(() => new Set());
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [previewImage, setPreviewImage] = useState<ImageRecord | null>(null);
@@ -73,6 +76,7 @@ export default function Dashboard() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Upload failed.");
       setMessage(`${result.uploaded.length} image${result.uploaded.length === 1 ? "" : "s"} uploaded.`);
+      setSelectedImageIds(new Set());
       await loadImages(search);
     } catch (uploadError) {
       setMessage("");
@@ -102,17 +106,46 @@ export default function Dashboard() {
     }
   }, []);
 
-  async function removeImage(image: ImageRecord) {
-    if (!window.confirm(`Delete “${image.filename}” from PixelVault and Telegram Saved Messages?`)) return;
+  function toggleImageSelection(image: ImageRecord) {
+    setSelectedImageIds((current) => {
+      const next = new Set(current);
+      if (next.has(image.id)) next.delete(image.id);
+      else next.add(image.id);
+      return next;
+    });
+  }
+
+  function toggleSelectionMode() {
+    setSelectionMode((current) => !current);
+    setSelectedImageIds(new Set());
+  }
+
+  async function deleteSelectedImages() {
+    const ids = Array.from(selectedImageIds);
+    if (!ids.length || deleting) return;
+    const noun = ids.length === 1 ? "photo" : "photos";
+    if (!window.confirm(`Delete ${ids.length} selected ${noun} from PixelVault and Telegram Saved Messages?`)) return;
+
+    setDeleting(true);
     setError("");
+    setMessage("");
     try {
-      const response = await fetch(`/api/images/${image.id}`, { method: "DELETE" });
+      const response = await fetch("/api/images/bulk", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Could not delete image.");
-      setImages((current) => current.filter((item) => item.id !== image.id));
-      setMessage("Image deleted.");
+      if (!response.ok) throw new Error(result.error || "Could not delete selected photos.");
+      const deletedIds = new Set<string>(result.deletedIds);
+      setImages((current) => current.filter((image) => !deletedIds.has(image.id)));
+      setSelectedImageIds(new Set());
+      setSelectionMode(false);
+      setMessage(`${result.deletedCount} ${result.deletedCount === 1 ? "photo" : "photos"} deleted.`);
     } catch (deleteError) {
-      setError(deleteError instanceof Error ? deleteError.message : "Could not delete image.");
+      setError(deleteError instanceof Error ? deleteError.message : "Could not delete selected photos.");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -131,9 +164,14 @@ export default function Dashboard() {
       imageCount={images.length}
       search={search}
       uploading={uploading}
+      selectionMode={selectionMode}
+      selectedCount={selectedImageIds.size}
+      deleting={deleting}
       onSearchChange={setSearch}
-      onSearch={() => void loadImages(search)}
+      onSearch={() => { setSelectedImageIds(new Set()); void loadImages(search); }}
       onUpload={upload}
+      onToggleSelection={toggleSelectionMode}
+      onBulkDelete={() => void deleteSelectedImages()}
     />
 
     {message && <div className="notice" role="status">{message}</div>}
@@ -141,7 +179,14 @@ export default function Dashboard() {
     {loading && <div className="empty-state"><div className="spinner" /><p>Loading your images…</p></div>}
     {!loading && images.length === 0 && <LibraryEmptyState searching={Boolean(search)} />}
     {!loading && images.length > 0 && <div className="gallery-grid">
-      {images.map((image) => <ImageCard key={image.id} image={image} onPreview={setPreviewImage} onSave={saveImage} onDelete={removeImage} />)}
+      {images.map((image) => <ImageCard
+        key={image.id}
+        image={image}
+        onPreview={setPreviewImage}
+        selectionMode={selectionMode}
+        isSelected={selectedImageIds.has(image.id)}
+        onToggleSelect={toggleImageSelection}
+      />)}
     </div>}
 
     <footer className="footer-note"><Images size={14} strokeWidth={1.7} /> Your originals and thumbnails are stored in your Telegram Saved Messages.</footer>
