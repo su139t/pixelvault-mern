@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 550 120" role="img" aria-labelledby="title">
+  <title id="title">PixelVault</title>
+  <use href="/brand/pixelvault-icon.svg#pv-icon" width="120" height="120" />
+  <text x="148" y="79" fill="#0B1020" font-family="Space Grotesk, system-ui, sans-serif" font-size="62" font-weight="700" letter-spacing="-1.7">Pixel<tspan fill="#0369A1">Vault</tspan></text>
+</svg>

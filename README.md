@@ -2,15 +2,17 @@
 
 PixelVault is a small image library that stores full-size images and gallery thumbnails in the signed-in user's Telegram Saved Messages. MongoDB keeps searchable metadata and Telegram message references. The app is written with Next.js, TypeScript, Mongoose, Teleproto and Sharp.
 
-## First version scope
+## Features
 
 - Sign in to an existing Telegram account with a phone code or Telegram QR code, including optional Telegram 2-step verification.
 - Upload one or more supported images.
 - Save an original and a lightweight thumbnail in Telegram Saved Messages.
-- Browse images, search filenames/tags/descriptions, edit tags and a manual description, and delete images.
+- Browse photos by month, paginate, sort, and filter by file type, date, or AI processing status.
+- Search filenames, tags, manual descriptions, and Mirage generated metadata.
+- Create and manage albums, choose covers, and add or remove multiple photos.
+- Favourite, restore, and move photos to Trash with bulk actions.
+- Generate dynamic AI tag collections from completed Mirage metadata.
 - Proxy private media through authenticated server routes; the browser never receives Telegram credentials.
-
-Account creation, albums, favorites, semantic search and AI image analysis are not part of this version. Telegram's current API terms raise a question about sending Telegram-hosted images to AI models; resolve that before adding AI analysis.
 
 ## Requirements
 
@@ -36,6 +38,7 @@ Choose phone login to receive a Telegram code, or QR login to scan a short-lived
 | `TELEGRAM_API_HASH` | Telegram application hash; server-only secret |
 | `SESSION_ENCRYPTION_KEY` | 32-byte base64 key for encrypting Telegram sessions at rest |
 | `MAX_UPLOAD_BYTES` | Optional image upload limit; defaults to 20 MiB |
+| `TRASH_RETENTION_DAYS` | Optional threshold used by the explicit “Delete expired” Trash action; defaults to 30 days |
 
 Never commit `.env.local`. Never expose Telegram credentials or session strings to client-side code. If a session string is exposed, revoke the session from an official Telegram app.
 
@@ -49,14 +52,16 @@ Teleproto uses Node.js networking and persistent Telegram sessions. Deploy this 
 
 ## Data and failure behavior
 
-- Original and thumbnail binaries are held by Telegram; MongoDB stores metadata, owner identity and Telegram message IDs.
+- Original and thumbnail binaries are held by Telegram; MongoDB stores image metadata, organization flags, album references, owner identity and Telegram message IDs.
 - Image IDs and captions use random UUIDs. The MongoDB record is always checked against the signed-in Telegram user before a private operation.
 - Telegram and MongoDB do not share a transaction. Upload code attempts to remove Telegram messages if saving metadata fails. If Telegram deletion partially fails, an orphaned message may need manual cleanup.
 - Browser image requests pass through the app's authenticated media endpoint. This protects private images, but the app server still relays those bytes and uses bandwidth.
-- AI descriptions are not generated in this version. Telegram's API terms must be reviewed before processing Telegram-hosted images with an AI model.
+- Mirage analysis is scheduled with Next.js `after()` after image upload. Metadata begins as `pending`, and the UI refreshes until each image finishes. This uses the app process lifecycle and is not a durable external job queue.
 
 ## Current limitations
 
 - Login challenges are process-local and expire after ten minutes.
 - This is an educational starter, not a production multi-tenant service. Add rate limiting, monitoring, backup/restore, and a shared challenge store before public deployment.
-- Album and favorite fields can be added later without changing where image bytes are stored.
+- Album membership currently uses an array on each album for a simple personal-library data model. A separate membership collection would scale better for very large albums.
+- People grouping and Places collections are omitted because current Mirage metadata does not provide face clusters or location metadata.
+- Trash cleanup is explicit; no timer permanently removes images in the background. Use the Trash page to empty it or remove items past the configured retention period.

@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["sharp", "teleproto"],
+  outputFileTracingIncludes: {
+    "/api/images": ["./ai/cactus/**/*"],
+  },
   poweredByHeader: false,
 };
 

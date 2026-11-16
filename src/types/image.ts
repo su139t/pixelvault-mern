@@ -1,3 +1,5 @@
+import type { ImageAIMetadata } from "@/types/mirage";
+
 export type ImageRecord = {
   id: string;
   filename: string;
@@ -8,6 +10,10 @@ export type ImageRecord = {
   tags: string[];
   description: string;
   createdAt: string;
+  isFavorite?: boolean;
+  trashedAt?: string | null;
+  albumNames?: string[];
+  ai?: ImageAIMetadata;
 };
 
 export function formatFileSize(bytes: number) {

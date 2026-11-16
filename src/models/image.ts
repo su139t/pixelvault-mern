@@ -12,6 +12,8 @@ const imageSchema = new Schema({
   thumbnailMessageId: { type: Number, required: true },
   tags: { type: [String], default: [] },
   description: { type: String, default: "" },
+  isFavorite: { type: Boolean, default: false, index: true },
+  trashedAt: { type: Date, default: null, index: true },
 }, { timestamps: true });
 
 imageSchema.index({ ownerTelegramId: 1, filename: "text", tags: "text", description: "text" });

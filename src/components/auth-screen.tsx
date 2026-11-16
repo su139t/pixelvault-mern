@@ -1,9 +1,10 @@
 import LoginForm from "@/components/login-form";
+import PixelVaultLogo from "@/components/brand/pixelvault-logo";
 
 export default function AuthScreen({ onSignedIn }: { onSignedIn: () => void }) {
   return <main className="auth-screen">
     <header className="auth-header">
-      <div className="brand-lockup"><div className="brand-icon">PV</div><span>PixelVault</span></div>
+      <PixelVaultLogo variant="full-tagline" size="md" theme="auto" />
       <span className="auth-header-note">YOUR PRIVATE IMAGE LIBRARY</span>
     </header>
     <div className="auth-layout">
@@ -23,6 +24,6 @@ export default function AuthScreen({ onSignedIn }: { onSignedIn: () => void }) {
       </section>
       <LoginForm onSignedIn={onSignedIn} />
     </div>
-    <footer className="auth-footer"><span>PixelVault</span><span>Your images stay yours.</span></footer>
+    <footer className="auth-footer"><PixelVaultLogo variant="full" size="sm" theme="auto" /><span>Your images stay yours.</span></footer>
   </main>;
 }

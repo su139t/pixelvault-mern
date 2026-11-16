@@ -1,29 +1,27 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDownToLine, ArrowUpRight, Check, FileImage } from "lucide-react";
-import { formatFileSize } from "@/types/image";
+import { Check, Heart, Info, RotateCcw, Trash2 } from "lucide-react";
 import type { ImageRecord } from "@/types/image";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 type ImageCardProps = {
   image: ImageRecord;
-  onPreview: (image: ImageRecord) => void;
+  onPreview: (image: ImageRecord, showInfo?: boolean) => void;
   selectionMode: boolean;
   isSelected: boolean;
   onToggleSelect: (image: ImageRecord) => void;
+  onToggleFavorite: (image: ImageRecord) => void;
+  isTrash?: boolean;
+  onRestore?: (image: ImageRecord) => void;
+  onPermanentDelete?: (image: ImageRecord) => void;
 };
 
-export default function ImageCard({ image, onPreview, selectionMode, isSelected, onToggleSelect }: ImageCardProps) {
+export default function ImageCard({ image, onPreview, selectionMode, isSelected, onToggleSelect, onToggleFavorite, isTrash = false, onRestore, onPermanentDelete }: ImageCardProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [didRetryImage, setDidRetryImage] = useState(false);
-
   const imageUrl = `/api/media/${image.id}?size=thumbnail&retry=${retryCount}`;
-  const retryImage = () => {
-    setImageFailed(false);
-    setDidRetryImage(false);
-    setRetryCount((count) => count + 1);
-  };
 
   return <article className={`image-card ${isSelected ? "is-selected" : ""}`}>
     <div className="image-card-media">
@@ -31,36 +29,30 @@ export default function ImageCard({ image, onPreview, selectionMode, isSelected,
         className={`image-card-select ${isSelected ? "selected" : ""}`}
         type="button"
         onClick={() => onToggleSelect(image)}
-        aria-label={isSelected ? `Deselect ${image.filename}` : `Select ${image.filename}`}
+        aria-label={isSelected ? "Deselect photo" : "Select photo"}
         aria-pressed={isSelected}
       >{isSelected && <Check size={15} strokeWidth={3} />}</button>}
-      {imageFailed ? <div className="image-card-fallback" role="img" aria-label={`${image.filename} unavailable`}>
-        <FileImage size={25} strokeWidth={1.6} />
-        <span>Image unavailable</span>
-        <button type="button" onClick={retryImage}>Retry</button>
-      </div> : <button className={`image-preview ${selectionMode ? "selection-mode" : ""}`} type="button" onClick={() => selectionMode ? onToggleSelect(image) : onPreview(image)} aria-label={selectionMode ? `${isSelected ? "Deselect" : "Select"} ${image.filename}` : `Preview ${image.filename}`}>
-        <img src={imageUrl} alt={image.description || image.filename} loading="lazy" onError={() => {
+      {imageFailed ? <div className="image-card-fallback" role="img" aria-label="Photo unavailable">
+        <span>Photo unavailable</span>
+        <button type="button" onClick={() => { setImageFailed(false); setDidRetryImage(false); setRetryCount((count) => count + 1); }}>Retry</button>
+      </div> : <button className={`image-preview ${selectionMode ? "selection-mode" : ""}`} type="button" onClick={() => selectionMode ? onToggleSelect(image) : onPreview(image)} aria-label={selectionMode ? `${isSelected ? "Deselect" : "Select"} photo` : "Open photo"}>
+        <img src={imageUrl} alt={image.description || "Photo"} loading="lazy" decoding="async" onError={() => {
           if (!didRetryImage) {
             setDidRetryImage(true);
             setRetryCount((count) => count + 1);
           } else setImageFailed(true);
         }} />
-        <span className="image-card-overlay" />
-        <span className="image-card-info">
-          <span className="image-card-title">{image.filename}</span>
-          {image.description && <span className="image-card-description">{image.description}</span>}
-        </span>
       </button>}
-      <div className="image-card-actions">
-        <button type="button" aria-label="Open image" title="Open image" onClick={() => onPreview(image)}><ArrowUpRight size={16} /></button>
-        <a href={`/api/media/${image.id}`} download aria-label={`Download ${image.filename}`} title="Download image" onClick={(event) => event.stopPropagation()}><ArrowDownToLine size={16} /></a>
+      <div className="image-card-actions" aria-label="Photo actions">
+        {isTrash ? <>
+          <Tooltip><TooltipTrigger asChild><button type="button" aria-label="Restore photo" onClick={() => onRestore?.(image)}><RotateCcw size={17} /></button></TooltipTrigger><TooltipContent>Restore photo</TooltipContent></Tooltip>
+          <Tooltip><TooltipTrigger asChild><button type="button" aria-label="Permanently delete photo" onClick={() => onPermanentDelete?.(image)}><Trash2 size={17} /></button></TooltipTrigger><TooltipContent>Delete permanently</TooltipContent></Tooltip>
+        </> : <>
+          <Tooltip><TooltipTrigger asChild><button type="button" aria-label={image.isFavorite ? "Remove from favourites" : "Add to favourites"} className={image.isFavorite ? "is-active" : ""} onClick={() => onToggleFavorite(image)}><Heart size={17} fill={image.isFavorite ? "currentColor" : "none"} /></button></TooltipTrigger><TooltipContent>{image.isFavorite ? "Remove from favourites" : "Add to favourites"}</TooltipContent></Tooltip>
+          <Tooltip><TooltipTrigger asChild><button type="button" aria-label="Photo information" onClick={() => onPreview(image, true)}><Info size={17} /></button></TooltipTrigger><TooltipContent>Photo information</TooltipContent></Tooltip>
+        </>}
       </div>
-    </div>
-
-    <div className="image-info">
-      <div className="filename-row"><strong title={image.filename}>{image.filename}</strong></div>
-      <div className="file-meta">{image.width} × {image.height} · {formatFileSize(image.size)} · {new Date(image.createdAt).toLocaleDateString()}</div>
-      {image.tags.length > 0 && <div className="tag-list">{image.tags.map((tag) => <span className="tag" key={tag}>{tag}</span>)}</div>}
+      {image.isFavorite && !isTrash && <span className="favorite-indicator" aria-label="Favourite"><Heart size={14} fill="currentColor" /></span>}
     </div>
   </article>;
 }
