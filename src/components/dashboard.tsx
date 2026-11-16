@@ -20,6 +20,9 @@ export default function Dashboard() {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadedCount, setUploadedCount] = useState(0);
+  const [uploadTotal, setUploadTotal] = useState(0);
   const [deleting, setDeleting] = useState(false);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedImageIds, setSelectedImageIds] = useState<Set<string>>(() => new Set());
@@ -66,20 +69,51 @@ export default function Dashboard() {
   async function upload(event: ChangeEvent<HTMLInputElement>) {
     const files = event.target.files;
     if (!files?.length) return;
+    if (files.length > 10) {
+      setError("Upload up to 10 images at a time.");
+      event.target.value = "";
+      return;
+    }
+    const selectedFiles = Array.from(files);
+    let completedUploads = 0;
     setUploading(true);
+    setUploadProgress(0);
+    setUploadedCount(0);
+    setUploadTotal(selectedFiles.length);
     setError("");
     setMessage("Uploading images to Telegram…");
     try {
-      const form = new FormData();
-      Array.from(files).forEach((file) => form.append("files", file));
-      const response = await fetch("/api/images", { method: "POST", body: form });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Upload failed.");
-      setMessage(`${result.uploaded.length} image${result.uploaded.length === 1 ? "" : "s"} uploaded.`);
+      for (const [index, file] of selectedFiles.entries()) {
+        setUploadProgress(0);
+        const form = new FormData();
+        form.append("files", file);
+        const result = await new Promise<{ status: number; body: { uploaded: ImageRecord[]; error?: string } }>((resolve, reject) => {
+          const request = new XMLHttpRequest();
+          request.open("POST", "/api/images");
+          request.upload.addEventListener("progress", (progressEvent) => {
+            if (progressEvent.lengthComputable) setUploadProgress(Math.round((progressEvent.loaded / progressEvent.total) * 100));
+          });
+          request.addEventListener("load", () => {
+            try {
+              resolve({ status: request.status, body: JSON.parse(request.responseText) as { uploaded: ImageRecord[]; error?: string } });
+            } catch {
+              reject(new Error("Upload failed. The server returned an invalid response."));
+            }
+          });
+          request.addEventListener("error", () => reject(new Error("Upload failed. Check your connection and try again.")));
+          request.addEventListener("abort", () => reject(new Error("Upload was cancelled.")));
+          request.send(form);
+        });
+        if (result.status < 200 || result.status >= 300) throw new Error(result.body.error || `Could not upload ${file.name}.`);
+        completedUploads = index + 1;
+        setUploadProgress(100);
+        setUploadedCount(completedUploads);
+      }
+      setMessage(`${completedUploads} image${completedUploads === 1 ? "" : "s"} uploaded.`);
       setSelectedImageIds(new Set());
       await loadImages(search);
     } catch (uploadError) {
-      setMessage("");
+      setMessage(completedUploads ? `${completedUploads} of ${selectedFiles.length} images uploaded before the error.` : "");
       setError(uploadError instanceof Error ? uploadError.message : "Upload failed.");
     } finally {
       setUploading(false);
@@ -174,7 +208,14 @@ export default function Dashboard() {
       onBulkDelete={() => void deleteSelectedImages()}
     />
 
-    {message && <div className="notice" role="status">{message}</div>}
+    {message && !uploading && <div className="notice" role="status">{message}</div>}
+    {uploading && <div className="upload-progress" role="status" aria-live="polite">
+      <div className="upload-progress-heading"><span>{uploadProgress === 100 ? "Saving image…" : `Uploading photo ${uploadedCount + 1} of ${uploadTotal}…`}</span><span>{uploadProgress}%</span></div>
+      <div className="upload-progress-track" role="progressbar" aria-label="Image upload progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}>
+        <div className="upload-progress-fill" style={{ width: `${uploadProgress}%` }} />
+      </div>
+      <p>{uploadedCount} / {uploadTotal} photos uploaded</p>
+    </div>}
     {error && <div className="error-box global-error" role="alert">{error}</div>}
     {loading && <div className="empty-state"><div className="spinner" /><p>Loading your images…</p></div>}
     {!loading && images.length === 0 && <LibraryEmptyState searching={Boolean(search)} />}
