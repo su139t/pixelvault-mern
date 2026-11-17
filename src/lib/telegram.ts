@@ -2,10 +2,11 @@ import { TelegramClient } from "teleproto";
 import { StringSession } from "teleproto/sessions";
 import { uploads } from "teleproto/client";
 
-const apiId = Number(process.env.TELEGRAM_API_ID);
-const apiHash = process.env.TELEGRAM_API_HASH;
-
 export function telegramCredentials() {
+  // Read bindings at call time. Cloudflare secrets are runtime bindings and
+  // must not be captured while the Worker bundle is being initialized.
+  const apiId = Number(process.env.TELEGRAM_API_ID);
+  const apiHash = process.env.TELEGRAM_API_HASH?.trim();
   if (!apiId || !apiHash) throw new Error("Add TELEGRAM_API_ID and TELEGRAM_API_HASH to .env.local.");
   return { apiId, apiHash };
 }

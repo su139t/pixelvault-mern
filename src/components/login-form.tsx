@@ -100,6 +100,7 @@ export default function LoginForm({ onSignedIn }: { onSignedIn: () => void }) {
       setError("");
       setValue("");
       setChallenge(result);
+      if (result.phase === "complete") onSignedIn();
     } catch (verifyError) {
       setError(verifyError instanceof Error ? verifyError.message : "Could not verify the value.");
     } finally {

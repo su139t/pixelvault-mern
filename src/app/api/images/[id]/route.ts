@@ -27,7 +27,7 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
     if (typeof body.isFavorite === "boolean") update.isFavorite = body.isFavorite;
     if (!Object.keys(update).length) return NextResponse.json({ error: "No supported changes were provided." }, { status: 400 });
     await connectToDatabase();
-    const image = await Image.findOneAndUpdate({ imageId: id, ownerTelegramId: user.telegramUserId }, { $set: update }, { new: true }).lean<any>();
+    const image = await Image.findOneAndUpdate({ imageId: id, ownerTelegramId: user.telegramUserId }, { $set: update }, { returnDocument: "after" }).lean<any>();
     if (!image) return NextResponse.json({ error: "Image not found." }, { status: 404 });
     return NextResponse.json({ image: {
       id: image.imageId, tags: image.tags, description: image.description,
@@ -45,7 +45,7 @@ export async function POST(_request: NextRequest, { params }: RouteContext) {
     const { id } = await params;
     await connectToDatabase();
     const image = await Image.findOneAndUpdate(
-      { imageId: id, ownerTelegramId: user.telegramUserId }, { $set: { trashedAt: null } }, { new: true },
+      { imageId: id, ownerTelegramId: user.telegramUserId }, { $set: { trashedAt: null } }, { returnDocument: "after" },
     ).lean<any>();
     if (!image) return NextResponse.json({ error: "Image not found." }, { status: 404 });
     return NextResponse.json({ ok: true });
