@@ -9,8 +9,7 @@
     "dev:client": "npm --prefix client run dev",
     "build": "npm --prefix client run build && npm --prefix server run build",
     "lint": "npm --prefix client run lint && npm --prefix server run lint",
-    "start": "npm --prefix server start",
-    "test:mirage": "node test-mirage.js"
+    "start": "npm --prefix server start"
   },
   "devDependencies": { "concurrently": "^9.2.1" }
 }
