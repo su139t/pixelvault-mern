@@ -18,7 +18,7 @@ PixelVault encrypts Telegram session data before storing it. The `SESSION_ENCRYP
    openssl rand -base64 32
    ```
 
-2. Set the generated value in the `.env` file loaded by Next.js:
+2. Set the generated value in `server/.env` or the root `.env` used for local development:
 
    ```dotenv
    SESSION_ENCRYPTION_KEY=paste-the-generated-value-here

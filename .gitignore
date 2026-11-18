@@ -1,10 +1,12 @@
 node_modules/
-.next/
 .env*
 !.env.example
 coverage/
 *.log
-*.tsbuildinfo
 .DS_Store
 .dev.vars*
 !.dev.vars.example
+client/dist/
+!client/.env.example
+!server/.env.example
+server/.env
