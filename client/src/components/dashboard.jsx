@@ -1,6 +1,6 @@
 import { apiFetch, apiUrl } from "@/services/api.js";
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Heart, Images, Layers3, Trash2 } from "lucide-react";
 import { notify } from "@/lib/toast";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from "@/components/ui/alert-dialog";
@@ -37,6 +37,7 @@ export default function Dashboard() {
     const [uploadProgress, setUploadProgress] = useState(0);
     const [uploadedCount, setUploadedCount] = useState(0);
     const [uploadTotal, setUploadTotal] = useState(0);
+    const [uploadCurrent, setUploadCurrent] = useState(0);
     const [deleting, setDeleting] = useState(false);
     const [selectionMode, setSelectionMode] = useState(false);
     const [selectedImageIds, setSelectedImageIds] = useState(() => new Set());
@@ -51,6 +52,7 @@ export default function Dashboard() {
     const [confirmation, setConfirmation] = useState(null);
     const [newAlbumName, setNewAlbumName] = useState("");
     const [newAlbumDescription, setNewAlbumDescription] = useState("");
+    const aiQueue = useRef(Promise.resolve());
     function requestConfirmation(next) {
         setConfirmation(next);
     }
@@ -74,8 +76,8 @@ export default function Dashboard() {
             setError("Could not load albums.");
         }
     }, []);
-    const loadImages = useCallback(async (query = "", selectedSection = "photos", albumId = "", pageNumber = 1, append = false) => {
-        if (!append)
+    const loadImages = useCallback(async (query = "", selectedSection = "photos", albumId = "", pageNumber = 1, append = false, silent = false) => {
+        if (!append && !silent)
             setLoading(true);
         setError("");
         try {
@@ -109,7 +111,7 @@ export default function Dashboard() {
             setError(loadError instanceof Error ? loadError.message : "Could not load images.");
         }
         finally {
-            if (!append)
+            if (!append && !silent)
                 setLoading(false);
         }
     }, [aiStatus, dateFrom, dateTo, fileType, sort]);
@@ -175,6 +177,45 @@ export default function Dashboard() {
             window.removeEventListener("keydown", closeOnEscape);
         };
     }, [previewImage]);
+    function uploadOneFile(file, onProgress) {
+        const form = new FormData();
+        form.append("files", file, file.name);
+        return new Promise((resolve, reject) => {
+            const request = new XMLHttpRequest();
+            request.open("POST", apiUrl("/api/images"));
+            request.withCredentials = true;
+            request.upload.addEventListener("progress", (progressEvent) => {
+                if (progressEvent.lengthComputable)
+                    onProgress(Math.round((progressEvent.loaded / progressEvent.total) * 100));
+            });
+            request.addEventListener("load", () => {
+                try {
+                    resolve({ status: request.status, body: JSON.parse(request.responseText) });
+                }
+                catch {
+                    reject(new Error("Upload failed. The server returned an invalid response."));
+                }
+            });
+            request.addEventListener("error", () => reject(new Error("Upload failed. Check your connection and try again.")));
+            request.addEventListener("abort", () => reject(new Error("Upload was cancelled.")));
+            request.send(form);
+        });
+    }
+    function enqueueAiAnalysis(imageId) {
+        if (!imageId)
+            return;
+        aiQueue.current = aiQueue.current.catch(() => undefined).then(async () => {
+            const response = await apiFetch(`/api/images/${encodeURIComponent(imageId)}/analyze`, { method: "POST" });
+            const result = await response.json();
+            if (!response.ok)
+                throw new Error(result.error || "Could not start AI processing for this photo.");
+            if (result.status === "failed")
+                throw new Error("AI processing failed for this photo.");
+        }).catch((analysisError) => {
+            const message = analysisError instanceof Error ? analysisError.message : "AI processing failed.";
+            notify.warning(`Photo uploaded, but ${message}`);
+        });
+    }
     async function upload(event) {
         const files = event.target.files;
         if (!files?.length)
@@ -190,42 +231,40 @@ export default function Dashboard() {
         setUploadProgress(0);
         setUploadedCount(0);
         setUploadTotal(selectedFiles.length);
+        setUploadCurrent(1);
         setError("");
+        let completed = 0;
+        const failures = [];
         try {
-            const form = new FormData();
-            for (const file of selectedFiles)
-                form.append("files", file);
-            const result = await new Promise((resolve, reject) => {
-                const request = new XMLHttpRequest();
-                request.open("POST", apiUrl("/api/images"));
-                request.upload.addEventListener("progress", (progressEvent) => {
-                    if (progressEvent.lengthComputable)
-                        setUploadProgress(Math.round((progressEvent.loaded / progressEvent.total) * 100));
-                });
-                request.addEventListener("load", () => {
-                    try {
-                        resolve({ status: request.status, body: JSON.parse(request.responseText) });
-                    }
-                    catch {
-                        reject(new Error("Upload failed. The server returned an invalid response."));
-                    }
-                });
-                request.addEventListener("error", () => reject(new Error("Upload failed. Check your connection and try again.")));
-                request.addEventListener("abort", () => reject(new Error("Upload was cancelled.")));
-                request.send(form);
-            });
-            if (result.status < 200 || result.status >= 300)
-                throw new Error(result.body.error || "Could not upload the selected photos.");
-            setUploadProgress(100);
-            setUploadedCount(result.body.uploaded.length);
-            notify.success(`${result.body.uploaded.length} photo${result.body.uploaded.length === 1 ? "" : "s"} uploaded. AI descriptions are processing in the background.`);
-            setSelectedImageIds(new Set());
-            await loadImages(search, section, activeAlbumId);
-        }
-        catch (uploadError) {
-            const errorMessage = uploadError instanceof Error ? uploadError.message : "Upload failed.";
-            setError(errorMessage);
-            notify.error(errorMessage);
+            for (let index = 0; index < selectedFiles.length; index += 1) {
+                const file = selectedFiles[index];
+                setUploadCurrent(index + 1);
+                setUploadProgress(0);
+                try {
+                    const result = await uploadOneFile(file, setUploadProgress);
+                    if (result.status < 200 || result.status >= 300)
+                        throw new Error(result.body.error || "Could not upload this photo.");
+                    const image = result.body.uploaded?.[0];
+                    completed += result.body.uploaded?.length || 1;
+                    setUploadedCount(completed);
+                    setUploadProgress(100);
+                    setSelectedImageIds(new Set());
+                    if (image?.id)
+                        enqueueAiAnalysis(image.id);
+                    await loadImages(search, section, activeAlbumId, 1, false, true);
+                }
+                catch (uploadError) {
+                    const message = uploadError instanceof Error ? uploadError.message : "Upload failed.";
+                    failures.push(`${file.name}: ${message}`);
+                }
+            }
+            if (completed > 0)
+                notify.success(`${completed} of ${selectedFiles.length} photo${selectedFiles.length === 1 ? "" : "s"} uploaded. AI descriptions are processing in the background.`);
+            if (failures.length > 0) {
+                const errorMessage = failures.length === 1 ? failures[0] : `${failures.length} photos failed to upload. ${failures[0]}`;
+                setError(errorMessage);
+                notify.error(errorMessage);
+            }
         }
         finally {
             setUploading(false);
@@ -613,9 +652,9 @@ export default function Dashboard() {
     <LibraryToolbar imageCount={totalImages} title={sectionTitle} subtitle={sectionSubtitle} uploading={uploading} selectionMode={selectionMode} onUpload={upload} onToggleSelection={toggleSelectionMode} allLoadedSelected={selectedImageIds.size === images.length && images.length > 0} onSelectLoaded={toggleSelectLoaded}/>
 
     {section !== "albums" && <div className="photo-filters" aria-label="Photo filters">
-      <label>Sort<select value={sort} onChange={(event) => setSort(event.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="filename">Filename</option><option value="largest">Largest file</option></select></label>
-      <label>Type<select value={fileType} onChange={(event) => setFileType(event.target.value)}><option value="">All types</option><option value="image/jpeg">JPEG</option><option value="image/png">PNG</option><option value="image/webp">WebP</option><option value="image/gif">GIF</option><option value="image/tiff">TIFF</option></select></label>
-      <label>AI status<select value={aiStatus} onChange={(event) => setAiStatus(event.target.value)}><option value="">All AI statuses</option><option value="pending">Pending</option><option value="processing">Processing</option><option value="completed">Completed</option><option value="failed">Failed</option></select></label>
+      <label>Sort<Select value={sort} onValueChange={setSort}><SelectTrigger className="app-select-trigger filter-select" aria-label="Sort photos"><SelectValue/></SelectTrigger><SelectContent>{[["newest", "Newest first"], ["oldest", "Oldest first"], ["filename", "Filename"], ["largest", "Largest file"]].map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select></label>
+      <label>Type<Select value={fileType || "all"} onValueChange={(value) => setFileType(value === "all" ? "" : value)}><SelectTrigger className="app-select-trigger filter-select" aria-label="Filter by file type"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="all">All types</SelectItem>{[["image/jpeg", "JPEG"], ["image/png", "PNG"], ["image/webp", "WebP"], ["image/gif", "GIF"], ["image/tiff", "TIFF"]].map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select></label>
+      <label>AI status<Select value={aiStatus || "all"} onValueChange={(value) => setAiStatus(value === "all" ? "" : value)}><SelectTrigger className="app-select-trigger filter-select" aria-label="Filter by AI status"><SelectValue/></SelectTrigger><SelectContent>{[["all", "All AI statuses"], ["pending", "Pending"], ["processing", "Processing"], ["completed", "Completed"], ["failed", "Failed"]].map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select></label>
       <label>From<input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)}/></label>
       <label>To<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)}/></label>
     </div>}
@@ -625,7 +664,7 @@ export default function Dashboard() {
         <button className="button secondary compact" type="button" onClick={() => setActiveAlbumId("")}>All albums</button>
         <h2>{albums.find((album) => album.id === activeAlbumId)?.name ?? "Album"}</h2>
         {albums.find((album) => album.id === activeAlbumId) && <button className="button secondary compact" type="button" onClick={() => void editAlbum(albums.find((album) => album.id === activeAlbumId))}>Edit details</button>}
-        {albums.find((album) => album.id === activeAlbumId) && images.length > 0 && <select aria-label="Album cover photo" className="album-cover-select" value={albums.find((album) => album.id === activeAlbumId)?.coverImageId ?? ""} onChange={(event) => void setAlbumCover(albums.find((album) => album.id === activeAlbumId), event.target.value)}><option value="">Choose cover photo</option>{images.map((image) => <option key={image.id} value={image.id}>{image.filename}</option>)}</select>}
+        {albums.find((album) => album.id === activeAlbumId) && images.length > 0 && <Select value={albums.find((album) => album.id === activeAlbumId)?.coverImageId || "none"} onValueChange={(value) => void setAlbumCover(albums.find((album) => album.id === activeAlbumId), value === "none" ? "" : value)}><SelectTrigger className="app-select-trigger album-cover-select" aria-label="Album cover photo"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="none">Choose cover photo</SelectItem>{images.map((image) => <SelectItem key={image.id} value={image.id}>{image.filename}</SelectItem>)}</SelectContent></Select>}
         {albums.find((album) => album.id === activeAlbumId) && <button className="button danger compact" type="button" onClick={() => void deleteAlbum(albums.find((album) => album.id === activeAlbumId))}>Delete album</button>}
       </> : <><h2>Your albums</h2><button className="button primary compact" type="button" onClick={() => { setNewAlbumName(""); setNewAlbumDescription(""); setAlbumDialog("create"); }}><Layers3 size={14}/> Create album</button></>}
     </section>}
@@ -648,12 +687,12 @@ export default function Dashboard() {
         <button type="button" onClick={() => void applyBulkOrganization("isFavorite", !allSelectedFavorite)}><Heart size={14}/> {allSelectedFavorite ? "Unfavourite" : "Favourite"}</button>
         <button type="button" className="bulk-danger" onClick={() => void deleteSelectedImages()}><Trash2 size={14}/> Move to Trash</button>
         {section === "albums" && activeAlbumId && <button type="button" onClick={() => void removeFromActiveAlbum(Array.from(selectedImageIds))}>Remove from album</button>}
-        {albums.length > 0 && <><Select value={selectedAlbumId} onValueChange={setSelectedAlbumId}><SelectTrigger className="bulk-album-select" aria-label="Choose album"><SelectValue placeholder="Choose album…"/></SelectTrigger><SelectContent>{albums.map((album) => <SelectItem key={album.id} value={album.id}>{album.name}</SelectItem>)}</SelectContent></Select><button type="button" disabled={!selectedAlbumId} onClick={() => void addSelectedToAlbum()}>Add to album</button></>}
+        {albums.length > 0 && <><Select value={selectedAlbumId} onValueChange={setSelectedAlbumId}><SelectTrigger className="app-select-trigger bulk-album-select" aria-label="Choose album"><SelectValue placeholder="Choose album…"/></SelectTrigger><SelectContent>{albums.map((album) => <SelectItem key={album.id} value={album.id}>{album.name}</SelectItem>)}</SelectContent></Select><button type="button" disabled={!selectedAlbumId} onClick={() => void addSelectedToAlbum()}>Add to album</button></>}
       </>}
     </div>}
 
     {uploading && <div className="upload-progress" role="status" aria-live="polite">
-      <div className="upload-progress-heading"><span>{uploadProgress === 100 ? "Saving photos and generating AI descriptions…" : `Uploading ${uploadTotal} photos…`}</span><span>{uploadProgress}%</span></div>
+      <div className="upload-progress-heading"><span>{uploadProgress === 100 ? `Saving image ${uploadCurrent} of ${uploadTotal}…` : `Uploading image ${uploadCurrent} of ${uploadTotal}…`}</span><span>{uploadProgress}%</span></div>
       <div className="upload-progress-track" role="progressbar" aria-label="Image upload progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}>
         <div className="upload-progress-fill" style={{ width: `${uploadProgress}%` }}/>
       </div>

@@ -120,7 +120,6 @@ router.post('/', upload.array('files', 10), async (req, res, next) => {
     await connectToDatabase();
     await removeLegacyImageIndexes();
     const saved = [];
-    const jobs = [];
     await withTelegramClient(req.user.telegramSession, async (client) => {
       for (const file of files) {
         const prepared = await prepareImage(file);
@@ -133,7 +132,6 @@ router.post('/', upload.array('files', 10), async (req, res, next) => {
           databaseId = image._id;
           await AIMetadata.findOneAndUpdate({ image: databaseId, owner: req.user.id }, { $set: { status: 'pending', modelId: getMirageModelId(), processedAt: null, error: '' }, $setOnInsert: { result: null, generatedTags: [], searchableText: '' } }, { upsert: true, setDefaultsOnInsert: true });
           saved.push({ id: imageId, filename: prepared.filename });
-          jobs.push({ imageId, databaseId, messageId: originalMessageId });
         } catch (error) {
           if (databaseId) { await Image.deleteOne({ _id: databaseId, ownerTelegramId: req.user.telegramUserId }).catch(() => {}); await AIMetadata.deleteOne({ image: databaseId, owner: req.user.id }).catch(() => {}); }
           await deleteTelegramMessages(client, [originalMessageId, thumbnailMessageId].filter(Number.isFinite)).catch(() => {});
@@ -141,7 +139,6 @@ router.post('/', upload.array('files', 10), async (req, res, next) => {
         }
       }
     });
-    void processAiJobs(req.user, jobs);
     res.status(201).json({ uploaded: saved });
   } catch (error) {
     if (/Choose a JPEG|Each image must be smaller|This image could not be read|content does not match|dimensions are too large/.test(error.message)) error.status = 400;
@@ -173,9 +170,33 @@ async function processAiJobs(user, jobs) {
     });
   } catch (error) {
     console.error('Could not start image AI processing', error);
-    await AIMetadata.updateMany({ image: { $in: jobs.map((job) => job.databaseId) }, owner: user.id, status: 'pending' }, { $set: { status: 'failed', processedAt: new Date(), error: 'Mirage processing failed. See server logs.' } }).catch(() => {});
+    await AIMetadata.updateMany({ image: { $in: jobs.map((job) => job.databaseId) }, owner: user.id, status: 'processing' }, { $set: { status: 'failed', processedAt: new Date(), error: 'Mirage processing failed. See server logs.' } }).catch(() => {});
   }
 }
+
+router.post('/:id/analyze', async (req, res, next) => {
+  try {
+    await connectToDatabase();
+    const image = await Image.findOne({ imageId: req.params.id, ownerTelegramId: req.user.telegramUserId }).select('_id originalMessageId').lean();
+    if (!image) return res.status(404).json({ error: 'Image not found.' });
+
+    const metadataFilter = { image: image._id, owner: req.user.id };
+    const metadata = await AIMetadata.findOneAndUpdate(
+      { ...metadataFilter, status: { $in: ['pending', 'failed'] } },
+      { $set: { status: 'processing', modelId: getMirageModelId(), processedAt: null, error: '' } },
+      { new: true },
+    );
+    if (!metadata) {
+      const current = await AIMetadata.findOne(metadataFilter).select('status').lean();
+      if (!current) return res.status(404).json({ error: 'AI metadata not found for this image.' });
+      return res.status(current.status === 'completed' ? 200 : 202).json({ status: current.status });
+    }
+
+    await processAiJobs(req.user, [{ imageId: image.imageId, databaseId: image._id, messageId: image.originalMessageId }]);
+    const finished = await AIMetadata.findOne(metadataFilter).select('status').lean();
+    res.json({ status: finished?.status || 'failed' });
+  } catch (error) { next(error); }
+});
 
 router.post('/bulk', async (req, res, next) => {
   try {

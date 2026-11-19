@@ -3,6 +3,7 @@ import { apiUrl } from "@/services/api.js";
 import { useEffect, useState } from "react";
 import { ArrowDownToLine, CalendarDays, ChevronLeft, ChevronRight, FileImage, Heart, Info, MoreHorizontal, RotateCcw, Ruler, Trash2, X, ZoomIn, ZoomOut } from "lucide-react";
 import ImageDetailsEditor from "@/components/image-details-editor";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatFileSize } from "@/utils/image.js";
 export default function PhotoPreview({ image, initialInfoOpen = false, onClose, onSave, onPrevious, onNext, onFavorite, onTrash, isTrash, onRestore, onPermanentDelete, albums, onAddToAlbum }) {
     const [showInfo, setShowInfo] = useState(initialInfoOpen);
@@ -99,7 +100,7 @@ export default function PhotoPreview({ image, initialInfoOpen = false, onClose, 
         </section>
         {!isTrash && albums.length > 0 && <section className="viewer-album-section">
           <h3>Add to an album</h3>
-          <div className="viewer-album-action"><select aria-label="Add photo to album" value={albumId} onChange={(event) => setAlbumId(event.target.value)}><option value="">Add to album…</option>{albums.map((album) => <option key={album.id} value={album.id}>{album.name}</option>)}</select><button className="button secondary compact" type="button" disabled={!albumId} onClick={() => onAddToAlbum(image, albumId)}>Add</button></div>
+          <div className="viewer-album-action"><Select value={albumId || ""} onValueChange={setAlbumId}><SelectTrigger className="app-select-trigger viewer-album-select" aria-label="Add photo to album"><SelectValue placeholder="Add to album…"/></SelectTrigger><SelectContent>{albums.map((album) => <SelectItem key={album.id} value={album.id}>{album.name}</SelectItem>)}</SelectContent></Select><button className="button secondary compact" type="button" disabled={!albumId} onClick={() => onAddToAlbum(image, albumId)}>Add</button></div>
         </section>}
         <section className="photo-tags"><h3>Edit details</h3><ImageDetailsEditor image={image} onSave={onSave}/></section>
       </aside>}
