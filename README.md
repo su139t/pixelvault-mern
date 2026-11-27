@@ -2,6 +2,10 @@
 
 PixelVault is a JavaScript MERN application.
 
+## Documentation
+
+See [`docs/README.md`](./docs/README.md) for the project guide and function-specific documentation.
+
 ## Current application layout
 
 - `client/` is the React 19 + Vite application. It carries over the existing PixelVault branding, dashboard, login screen, gallery, album controls, image viewer, filters, favourites, and Trash UI.
